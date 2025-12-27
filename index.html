@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KPK-Ask: AI Textbook Q&A Tutor</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.10/dist/katex.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f0fdf4; }
+    .ai-card { box-shadow: 0 10px 15px -3px rgba(4,120,87,0.1), 0 4px 6px -2px rgba(4,120,87,0.05); border: 1px solid #34d399; }
+    .ka-tex { background-color: #ecfdf5; padding: 0.75rem; border-radius: 0.5rem; margin: 0.75rem 0; overflow-x: auto; font-size: 1.125rem; }
+    #answer-display p { margin-bottom: 1rem; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center p-4 sm:p-8">
+
+  <header class="w-full max-w-4xl text-center mb-8">
+    <div class="flex items-center justify-center space-x-3 mb-2">
+      <i class="fas fa-book-reader text-4xl text-emerald-700"></i>
+      <h1 class="text-4xl font-extrabold text-emerald-800">KPK-Ask: The Textbook Tutor</h1>
+    </div>
+    <p class="text-xl text-gray-600 mt-2">Ask any question from KPK curriculum (Classes 9–12).</p>
+    <p class="text-base text-emerald-600 font-medium">Developed by Muhammad Faizan</p>
+    <div id="auth-status" class="text-sm text-gray-500 mt-2">
+      Status: <span id="user-id-display" class="font-semibold text-red-500">Loading...</span>
+    </div>
+  </header>
+
+  <main class="w-full max-w-4xl bg-white p-6 sm:p-8 rounded-xl ai-card transition-all duration-300">
+    <section class="space-y-4 mb-6">
+      <h2 class="text-2xl font-bold text-gray-800 mb-4">Your Query Filters</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div>
+          <label for="class-select" class="block text-sm font-medium text-gray-700 mb-1">Class</label>
+          <select id="class-select" class="w-full p-3 border border-gray-300 rounded-lg">
+            <option value="9">Class 9</option>
+            <option value="10">Class 10</option>
+            <option value="11" selected>Class 11</option>
+            <option value="12">Class 12</option>
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <label for="subject-select" class="block text-sm font-medium text-gray-700 mb-1">Subject</label>
+          <select id="subject-select" class="w-full p-3 border border-gray-300 rounded-lg">
+            <option value="" disabled selected>Choose a Subject</option>
+            <option value="Mathematics">Mathematics</option>
+            <option value="Physics">Physics</option>
+            <option value="Chemistry">Chemistry</option>
+            <option value="Biology">Biology</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label for="question-input" class="block text-sm font-medium text-gray-700 mb-1">Enter your question</label>
+        <textarea id="question-input" rows="3" placeholder="e.g. Solve: x² + 5x + 6 = 0" class="w-full p-3 border border-gray-300 rounded-lg resize-none"></textarea>
+      </div>
+
+      <button id="ask-button" class="w-full py-3 px-4 bg-emerald-600 text-white font-semibold rounded-lg hover:bg-emerald-700 transition-all duration-200 disabled:opacity-50" disabled>
+        <i class="fas fa-magic mr-2"></i> Get Step-by-Step Answer
+      </button>
+    </section>
+
+    <section class="mt-8 border-t pt-6 border-gray-200">
+      <h2 class="text-2xl font-bold text-gray-800 mb-4 flex items-center">
+        <i class="fas fa-lightbulb mr-2 text-emerald-600"></i> AI Solution
+      </h2>
+      <div id="loading-indicator" class="hidden text-center p-6 bg-yellow-50 rounded-lg text-yellow-800">
+        <i class="fas fa-spinner fa-spin mr-2"></i> Solving your question... Please wait.
+      </div>
+      <div id="error-message" class="hidden text-center p-4 bg-red-100 rounded-lg text-red-800 font-medium"></div>
+      <div id="answer-display" class="min-h-[150px] max-h-[500px] overflow-y-auto p-4 bg-gray-50 rounded-lg text-gray-800 leading-relaxed text-lg">
+        <p class="text-center text-gray-500 pt-8">Your answer will appear here.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="w-full max-w-4xl text-center mt-8 p-4 text-gray-500 text-sm border-t border-emerald-200">
+    <p>&copy; 2025 KPK-Ask Tutor</p>
+  </footer>
+
+  <script>
+    const OPENAI_API_KEY = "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"; // Replace with your OpenAI key
+    const MODEL = "gpt-4o-mini";
+
+    const askButton = document.getElementById("ask-button");
+
+    async function askQuestion() {
+      const question = document.getElementById("question-input").value.trim();
+      const subject = document.getElementById("subject-select").value;
+      const classLevel = document.getElementById("class-select").value;
+      const loading = document.getElementById("loading-indicator");
+      const error = document.getElementById("error-message");
+      const answerDisplay = document.getElementById("answer-display");
+
+      error.classList.add("hidden");
+      if (!question || !subject) {
+        error.textContent = "Please select a subject and enter a question.";
+        error.classList.remove("hidden");
+        return;
+      }
+
+      askButton.disabled = true;
+      loading.classList.remove("hidden");
+      answerDisplay.innerHTML = "";
+
+      const prompt = `
+You are a professional KPK Board ${subject} teacher for Class ${classLevel}.
+Explain the question step-by-step, in a **mathematical structured way**.
+Rules:
+1. For Mathematics — ALWAYS show all steps, formulas, and simplifications clearly.
+2. Use $$...$$ for main equations, and $...$ for inline math.
+3. Use simple, clear English explanations like in a KPK textbook.
+4. Label each step (Step 1, Step 2, Step 3, etc.).
+5. Provide a final answer at the end in LaTeX form.
+
+Question: ${question}
+`;
+
+      try {
+        const res = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + OPENAI_API_KEY,
+          },
+          body: JSON.stringify({
+            model: MODEL,
+            messages: [{ role: "user", content: prompt }],
+            temperature: 0.3,
+          }),
+        });
+
+        const data = await res.json();
+        const answer = data.choices?.[0]?.message?.content || "No answer found.";
+        renderAnswer(answer);
+      } catch (err) {
+        console.error(err);
+        error.textContent = "Error fetching answer. Check API key or network.";
+        error.classList.remove("hidden");
+      } finally {
+        askButton.disabled = false;
+        loading.classList.add("hidden");
+      }
+    }
+
+    function renderAnswer(text) {
+      const answerDisplay = document.getElementById("answer-display");
+      const content = text
+        .replace(/\$\$(.*?)\$\$/gs, (m, p1) => `<div class='ka-tex'>${katex.renderToString(p1, { displayMode: true })}</div>`)
+        .replace(/\$(.*?)\$/g, (m, p1) => katex.renderToString(p1))
+        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+        .split(/\n{2,}/)
+        .map(p => `<p>${p}</p>`)
+        .join("");
+      answerDisplay.innerHTML = content;
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const status = document.getElementById("user-id-display");
+      if (typeof katex !== "undefined") {
+        status.textContent = "Ready";
+        status.classList.remove("text-red-500");
+        status.classList.add("text-emerald-600");
+        askButton.disabled = false;
+        askButton.addEventListener("click", askQuestion);
+      } else {
+        status.textContent = "KaTeX failed to load.";
+      }
+    });
+
+
+
+       
+  </script>
+
+
+<p>
+  
+</p>
+</body>
+</html>
